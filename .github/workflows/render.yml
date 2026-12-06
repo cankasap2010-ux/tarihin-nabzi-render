@@ -39,7 +39,7 @@ jobs:
     needs: prep
     runs-on: ubuntu-latest
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix: { shard: [0, 1, 2, 3, 4, 5] }
     steps:
       - uses: actions/setup-node@v4
@@ -57,7 +57,7 @@ jobs:
           P1=$!
           node render.mjs frames "$((M+1))-$B" > r2.log 2>&1 &
           P2=$!
-          wait $P1; wait $P2; ls frames | wc -l; tail -2 r1.log r2.log
+          wait $P1; wait $P2; ls frames | wc -l; tail -n 2 r1.log; tail -n 2 r2.log
       - uses: actions/upload-artifact@v4
         with: { name: "frames-${{ matrix.shard }}", path: kit/frames, retention-days: 1 }
   finish:
@@ -80,6 +80,7 @@ jobs:
           bash finish.sh "$T"
           python3 make_subs.py work/words.json subs.ass
           ffmpeg -v error -y -i "out/$SAFE.mp4" -vf "ass=subs.ass" -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -c:a copy -movflags +faststart "out/$SAFE-altyazili.mp4"
+          bash yt.sh "out/$SAFE-altyazili.mp4" "out/$SAFE-yt.mp4"
           ls -la out
       - uses: actions/upload-artifact@v4
         with: { name: video, path: "kit/out/*.mp4", retention-days: 7 }
@@ -88,4 +89,5 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           cd kit/out; T="${{ github.event.inputs.title }}"; SAFE="${T// /-}"
-          gh release create "${{ github.event.inputs.release_tag }}" "$SAFE-altyazili.mp4" --title "$T" --notes-file "../inputs/meta.json" --repo "${{ github.repository }}"
+          gh release create "${{ github.event.inputs.release_tag }}" "$SAFE-yt.mp4" --title "$T" --notes-file "../inputs/meta.json" --repo "${{ github.repository }}"
+
