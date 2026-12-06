@@ -23,10 +23,10 @@ jobs:
       - name: Unpack kit and bring in repo inputs
         run: |
           ls *.zip; test "$(ls *.zip | wc -l)" = 1 || { echo 'ERROR: repoda tek bir zip olmali'; exit 1; }
-          mkdir kit && unzip -q ./*.zip -d kit
+          mkdir kit && unzip -q ./*.zip -d kit && chmod -R u+w kit
           K=$(find kit -name prep.sh -printf '%h\n' | head -1); echo "KIT=$K" >> $GITHUB_ENV
-          if [ -d inputs ]; then cp -r inputs/. "$K/inputs/"; fi
-          if [ -n "${{ github.event.inputs.job }}" ]; then cp -r "jobs/${{ github.event.inputs.job }}/." "$K/inputs/"; fi
+          if [ -d inputs ]; then cp -rf inputs/. "$K/inputs/"; fi
+          if [ -n "${{ github.event.inputs.job }}" ]; then cp -rf "jobs/${{ github.event.inputs.job }}/." "$K/inputs/"; fi
       - run: cd "$KIT" && bash prep.sh && cat work/total.txt
       - run: tar czf prep.tgz -C "$KIT" .
       - uses: actions/upload-artifact@v4
@@ -90,4 +90,3 @@ jobs:
         run: |
           cd kit/out; T="${{ github.event.inputs.title }}"; SAFE="${T// /-}"
           gh release create "${{ github.event.inputs.release_tag }}" "$SAFE-yt.mp4" --title "$T" --notes-file "../inputs/meta.json" --repo "${{ github.repository }}"
-
