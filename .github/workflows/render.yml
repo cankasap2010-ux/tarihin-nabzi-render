@@ -8,6 +8,9 @@ on:
       release_tag:
         description: "If set, publish the result as a GitHub Release with this tag"
         default: ""
+      job:
+        description: "Folder under jobs/ holding voice.mp3, script.txt, story.json, meta.json (empty = use inputs/)"
+        default: ""
 jobs:
   prep:
     runs-on: ubuntu-latest
@@ -19,9 +22,11 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
       - name: Unpack kit and bring in repo inputs
         run: |
-          mkdir kit && unzip -q tarihin-nabzi-render.zip -d kit
+          ls *.zip; test "$(ls *.zip | wc -l)" = 1 || { echo 'ERROR: repoda tek bir zip olmali'; exit 1; }
+          mkdir kit && unzip -q ./*.zip -d kit
           K=$(find kit -name prep.sh -printf '%h\n' | head -1); echo "KIT=$K" >> $GITHUB_ENV
           if [ -d inputs ]; then cp -r inputs/. "$K/inputs/"; fi
+          if [ -n "${{ github.event.inputs.job }}" ]; then cp -r "jobs/${{ github.event.inputs.job }}/." "$K/inputs/"; fi
       - run: cd "$KIT" && bash prep.sh && cat work/total.txt
       - run: tar czf prep.tgz -C "$KIT" .
       - uses: actions/upload-artifact@v4
@@ -83,4 +88,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           cd kit/out; T="${{ github.event.inputs.title }}"; SAFE="${T// /-}"
-          gh release create "${{ github.event.inputs.release_tag }}" "$SAFE-altyazili.mp4" --title "$T" --notes "auto" --repo "${{ github.repository }}"
+          gh release create "${{ github.event.inputs.release_tag }}" "$SAFE-altyazili.mp4" --title "$T" --notes-file "../inputs/meta.json" --repo "${{ github.repository }}"
