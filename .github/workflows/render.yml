@@ -6,30 +6,91 @@ on:
         description: "Video title"
         default: "Domuz Savasi"
 jobs:
-  render:
+  prep:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip package
-        run: unzip -q tarihin-nabzi-render.zip
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+      - run: unzip -q tarihin-nabzi-render.zip
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - run: pip install numpy
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Audio and timing
+        working-directory: tarihin-nabzi-render
+        run: |
+          mkdir -p work
+          cp inputs/voice.mp3 voice.mp3
+          cp inputs/script.txt script.txt
+          python3 timing.py voice.mp3 script.txt --out work
+          python3 audio.py
+          python3 mix.py voice.mp3 music.wav sfx.wav mix_raw.wav
+          tar czf ../prep.tgz mix_raw.wav work voice.mp3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prep
+          path: prep.tgz
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q tarihin-nabzi-render.zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install
+        working-directory: tarihin-nabzi-render
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Render frames
+        working-directory: tarihin-nabzi-render
+        run: |
+          TOTAL=1342; N=6; I=${{ matrix.shard }}
+          A=$(( TOTAL*I/N )); B=$(( TOTAL*(I+1)/N - 1 )); M=$(( (A+B)/2 ))
+          echo "range $A-$B"
+          node render.mjs frames "$A-$M" > a.log 2>&1 & P1=$!
+          node render.mjs frames "$((M+1))-$B" > b.log 2>&1 & P2=$!
+          wait $P1
+          wait $P2
+          tail -n 2 a.log b.log
+          ls frames | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.shard }}
+          path: tarihin-nabzi-render/frames/*.jpg
+          retention-days: 1
+  finish:
+    needs: [prep, shard]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q tarihin-nabzi-render.zip
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
-      - name: Install node deps
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep
+          path: tarihin-nabzi-render
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: tarihin-nabzi-render/frames
+      - name: Encode
         working-directory: tarihin-nabzi-render
-        run: npm install
-      - name: Install browser
-        working-directory: tarihin-nabzi-render
-        run: npx playwright install --with-deps chromium
-      - name: Render
-        working-directory: tarihin-nabzi-render
-        run: bash run.sh "${{ github.event.inputs.title }}"
+        run: |
+          tar xzf ../tarihin-nabzi-render/prep.tgz || tar xzf prep.tgz
+          mkdir -p out
+          ls frames | wc -l
+          bash finish.sh "${{ github.event.inputs.title }}"
+          SAFE="${{ github.event.inputs.title }}"; SAFE="${SAFE// /-}"
+          python3 make_subs.py work/words.json subs.ass
+          ffmpeg -v error -y -i "out/$SAFE.mp4" -vf "ass=subs.ass" -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -c:a copy -movflags +faststart "out/$SAFE-altyazili.mp4"
       - uses: actions/upload-artifact@v4
         with:
           name: video
