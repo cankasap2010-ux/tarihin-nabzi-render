@@ -1,0 +1,37 @@
+name: render-short
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "Video title"
+        default: "Domuz Savasi"
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip package
+        run: unzip -q tarihin-nabzi-render.zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install numpy
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Install node deps
+        working-directory: tarihin-nabzi-render
+        run: npm install
+      - name: Install browser
+        working-directory: tarihin-nabzi-render
+        run: npx playwright install --with-deps chromium
+      - name: Render
+        working-directory: tarihin-nabzi-render
+        run: bash run.sh "${{ github.event.inputs.title }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: tarihin-nabzi-render/out/*.mp4
+          retention-days: 7
