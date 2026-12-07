@@ -57,7 +57,9 @@ jobs:
           P1=$!
           node render.mjs frames "$((M+1))-$B" > r2.log 2>&1 &
           P2=$!
-          wait $P1; wait $P2; ls frames | wc -l; tail -n 2 r1.log; tail -n 2 r2.log
+          E=0; wait $P1 || E=1; wait $P2 || E=1
+          ls frames | wc -l; echo '--- r1.log'; tail -n 15 r1.log; echo '--- r2.log'; tail -n 15 r2.log
+          test $E = 0
       - uses: actions/upload-artifact@v4
         with: { name: "frames-${{ matrix.shard }}", path: kit/frames, retention-days: 1 }
   finish:
